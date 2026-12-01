@@ -41,25 +41,34 @@
 
 <script>
   // ▼ Your LineCheck web app link (Deploy → Manage deployments). Must end in /exec.
-  const APP_URL = "https://script.google.com/macros/s/AKfycbzW-Z0rdXBJMqwphXUfkJMBY9M_QpDi3iuXYhJ5cCeNYCabJKx3QY6z1uFNFCT1Uc8m/exec";
+  const APP_URL = "https://script.google.com/macros/s/AKfycbxag8LRKmx0ctabNbo5naL1gl891pZLxznJTw2bRTzl-t78FKAYm1tTxGL_JFfBzKBx/exec";
+
+  const MIN_SPLASH_MS = 1000;      // splash always shows at least this long, so the fade looks intentional
+  const GIVE_UP_MS = 10000;        // if LineCheck hasn't said "ready" by now, offer to open it directly
+  const started = Date.now();
+  const splash = document.getElementById("splash"), msg = document.getElementById("msg");
+  let ready = false;
 
   const frame = document.createElement("iframe");
   frame.title = "LineCheck";
   frame.allow = "clipboard-write";
   frame.src = APP_URL;
-  // Splash stays at least MIN_SPLASH_MS so the fade always looks intentional, even on fast loads.
-  const MIN_SPLASH_MS = 1000, started = Date.now();
-  frame.addEventListener("load", () => setTimeout(() => document.getElementById("splash").classList.add("gone"),
-    Math.max(400, MIN_SPLASH_MS - (Date.now() - started))));
   document.getElementById("frameBox").append(frame);
 
-  // If it's slow (bad signal), offer a way out instead of a blank screen.
+  // LineCheck sends {lc: "ready"} once it has drawn its first screen.
+  window.addEventListener("message", e => {
+    if (!e.data || e.data.lc !== "ready" || ready) return;
+    ready = true;
+    setTimeout(() => splash.classList.add("gone"), Math.max(250, MIN_SPLASH_MS - (Date.now() - started)));
+  });
+
+  // Blocked or very slow (e.g. a computer signed into several Google accounts, or no signal): offer a way in.
   setTimeout(() => {
-    if (document.getElementById("splash").classList.contains("gone")) return;
-    document.getElementById("msg").innerHTML = navigator.onLine
-      ? 'Still loading… <a href="' + APP_URL + '" target="_blank" rel="noopener">Open in browser</a>'
+    if (ready) return;
+    msg.innerHTML = navigator.onLine
+      ? 'Having trouble loading here.<br><br><a href="' + APP_URL + '" target="_blank" rel="noopener" style="display:inline-block;background:#d61f26;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none">Open LineCheck</a>'
       : "You're offline. LineCheck needs a connection.";
-  }, 12000);
+  }, GIVE_UP_MS);
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
