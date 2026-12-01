@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LineCheck</title>
+
+<!-- Installable app settings -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c1c1e">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LineCheck">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+
+<style>
+  html, body { margin: 0; height: 100%; background: #1c1c1e; overflow: hidden; }
+  /* Keep the app clear of the notch / home bar (the app inside can't see these insets itself) */
+  #frameBox { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+  iframe { width: 100%; height: 100%; border: 0; display: block; background: #1c1c1e; }
+
+  #splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+            background: #1c1c1e; color: #fff; font-family: Arial, Helvetica, sans-serif; transition: opacity .35s ease; z-index: 2; }
+  #splash img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  #splash .name { font-size: 1.6rem; font-weight: bold; letter-spacing: .5px; }
+  #splash .name b { color: #d61f26; }
+  #splash .msg { color: #a9a9ad; font-size: .95rem; min-height: 1.2em; text-align: center; padding: 0 24px; }
+  #splash a { color: #fff; font-weight: bold; }
+  #splash.gone { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="splash">
+  <img src="icon-192.png" alt="">
+  <div class="name">Line<b>Check</b></div>
+  <div class="msg" id="msg">Loading…</div>
+</div>
+<div id="frameBox"></div>
+
+<script>
+  // ▼ Your LineCheck web app link (Deploy → Manage deployments). Must end in /exec.
+  const APP_URL = "https://script.google.com/macros/s/AKfycbxag8LRKmx0ctabNbo5naL1gl891pZLxznJTw2bRTzl-t78FKAYm1tTxGL_JFfBzKBx/exec";
+
+  const frame = document.createElement("iframe");
+  frame.title = "LineCheck";
+  frame.allow = "clipboard-write";
+  frame.src = APP_URL;
+  frame.addEventListener("load", () => setTimeout(() => document.getElementById("splash").classList.add("gone"), 400));
+  document.getElementById("frameBox").append(frame);
+
+  // If it's slow (bad signal), offer a way out instead of a blank screen.
+  setTimeout(() => {
+    if (document.getElementById("splash").classList.contains("gone")) return;
+    document.getElementById("msg").innerHTML = navigator.onLine
+      ? 'Still loading… <a href="' + APP_URL + '" target="_blank" rel="noopener">Open in browser</a>'
+      : "You're offline. LineCheck needs a connection.";
+  }, 12000);
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
