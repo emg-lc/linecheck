@@ -41,13 +41,16 @@
 
 <script>
   // ▼ Your LineCheck web app link (Deploy → Manage deployments). Must end in /exec.
-  const APP_URL = "https://script.google.com/macros/s/AKfycbxag8LRKmx0ctabNbo5naL1gl891pZLxznJTw2bRTzl-t78FKAYm1tTxGL_JFfBzKBx/exec";
+  const APP_URL = "https://script.google.com/macros/s/AKfycbzW-Z0rdXBJMqwphXUfkJMBY9M_QpDi3iuXYhJ5cCeNYCabJKx3QY6z1uFNFCT1Uc8m/exec";
 
   const frame = document.createElement("iframe");
   frame.title = "LineCheck";
   frame.allow = "clipboard-write";
   frame.src = APP_URL;
-  frame.addEventListener("load", () => setTimeout(() => document.getElementById("splash").classList.add("gone"), 400));
+  // Splash stays at least MIN_SPLASH_MS so the fade always looks intentional, even on fast loads.
+  const MIN_SPLASH_MS = 1000, started = Date.now();
+  frame.addEventListener("load", () => setTimeout(() => document.getElementById("splash").classList.add("gone"),
+    Math.max(400, MIN_SPLASH_MS - (Date.now() - started))));
   document.getElementById("frameBox").append(frame);
 
   // If it's slow (bad signal), offer a way out instead of a blank screen.
