@@ -1,6 +1,6 @@
 // Keeps the launcher's own files (page + icons) on the phone so the splash screen opens instantly.
 // LineCheck itself always loads fresh from Google, so schedules are never out of date.
-const CACHE = "linecheck-launcher-v3";
+const CACHE = "linecheck-launcher-v4";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
 
 self.addEventListener("install", e => {
@@ -19,7 +19,7 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then(hit => hit || caches.match("index.html")))
+      .then(res => { if (!url.search) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return res; })
+      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || caches.match("index.html")))
   );
 });

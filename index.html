@@ -52,7 +52,13 @@
   const frame = document.createElement("iframe");
   frame.title = "LineCheck";
   frame.allow = "clipboard-write";
-  frame.src = APP_URL;
+  // Links from invite / reset emails (?id=…&code=…) are passed through so the set-up screen opens filled in,
+  // then removed from the address bar so "Add to Home Screen" never saves a code.
+  const q = new URLSearchParams(location.search), pass = new URLSearchParams();
+  ["id", "code", "mode"].forEach(k => { const v = (q.get(k) || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12); if (v) pass.set(k, v); });
+  const FRAME_URL = APP_URL + (pass.toString() ? "?" + pass.toString() : "");
+  if (location.search) try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  frame.src = FRAME_URL;
   document.getElementById("frameBox").append(frame);
 
   // LineCheck sends {lc: "ready"} once it has drawn its first screen.
@@ -66,7 +72,7 @@
   setTimeout(() => {
     if (ready) return;
     msg.innerHTML = navigator.onLine
-      ? 'Having trouble loading here.<br><br><a href="' + APP_URL + '" target="_blank" rel="noopener" style="display:inline-block;background:#d61f26;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none">Open LineCheck</a>'
+      ? 'Having trouble loading here.<br><br><a href="' + FRAME_URL + '" target="_blank" rel="noopener" style="display:inline-block;background:#d61f26;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none">Open LineCheck</a>'
       : "You're offline. LineCheck needs a connection.";
   }, GIVE_UP_MS);
 
