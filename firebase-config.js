@@ -4,10 +4,10 @@
 //   These values are meant to be public (they only identify the project). Never put the
 //   service-account private key here; that one goes into LineCheck → Admin → Phone alerts.
 self.LC_FIREBASE = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  messagingSenderId: "",
-  appId: "",
-  vapidKey: "",
+  apiKey: "AIzaSyAzJfv41j5BSeHhYmHhzcZB7sZHNhSPUEA",
+  authDomain: "linecheck-69f81.firebaseapp.com",
+  projectId: "linecheck-69f81",
+  messagingSenderId: "794823081401",
+  appId: "1:794823081401:web:68261bb624a62b5bde0a68",
+  vapidKey: "BHlYS9W2QoNf2KCqur3QaabeU0L8qFjFJbgS5lJ1Or__dCB69W_ZSRCjPC6J7gDefMaTHWWb32mZ7N23gTpQZys",            // ← paste the Web Push key pair here (Cloud Messaging tab)
 };
