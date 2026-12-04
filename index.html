@@ -29,7 +29,20 @@
   #splash .msg { color: #a9a9ad; font-size: .95rem; min-height: 1.2em; text-align: center; padding: 0 24px; }
   #splash a { color: #fff; font-weight: bold; }
   #splash.gone { opacity: 0; pointer-events: none; }
+
+  /* "Turn on phone alerts?" sheet (has to live here: only this page can ask the phone for permission) */
+  #pushSheet { position: fixed; inset: 0; z-index: 5; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.55);
+               font-family: Arial, Helvetica, sans-serif; padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  #pushSheet.show { display: flex; }
+  #pushSheet .card { background: #26262a; color: #fff; border-radius: 20px; padding: 22px 20px 18px; width: 100%; max-width: 420px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  #pushSheet h2 { margin: 0 0 6px; font-size: 1.25rem; }
+  #pushSheet p { margin: 0 0 18px; color: #c9c9cd; line-height: 1.4; font-size: .98rem; }
+  #pushSheet .btns { display: flex; gap: 10px; }
+  #pushSheet button { flex: 1; border: 0; border-radius: 14px; padding: 14px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+  #pushSheet .no { background: #3a3a3f; color: #fff; }
+  #pushSheet .yes { background: #d61f26; color: #fff; }
 </style>
+<script src="firebase-config.js"></script>
 </head>
 <body>
 <div id="splash">
@@ -38,6 +51,13 @@
   <div class="msg" id="msg">Loading…</div>
 </div>
 <div id="frameBox"></div>
+<div id="pushSheet" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2>🔔 Turn on phone alerts?</h2>
+    <p>Get a heads-up for shift swaps, new schedules and assignments. You can pick which ones in LineCheck → Notifications.</p>
+    <div class="btns"><button class="no" id="pushNo">Not now</button><button class="yes" id="pushYes">Allow</button></div>
+  </div>
+</div>
 
 <script>
   // ▼ Your LineCheck web app link (Deploy → Manage deployments). Must end in /exec.
@@ -55,18 +75,91 @@
   // Links from invite / reset emails (?id=…&code=…) are passed through so the set-up screen opens filled in,
   // then removed from the address bar so "Add to Home Screen" never saves a code.
   const q = new URLSearchParams(location.search), pass = new URLSearchParams();
-  ["id", "code", "mode"].forEach(k => { const v = (q.get(k) || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12); if (v) pass.set(k, v); });
+  ["id", "code", "mode", "go"].forEach(k => { const v = (q.get(k) || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 12); if (v) pass.set(k, v); });
   const FRAME_URL = APP_URL + (pass.toString() ? "?" + pass.toString() : "");
   if (location.search) try { history.replaceState(null, "", location.pathname); } catch (e) {}
   frame.src = FRAME_URL;
   document.getElementById("frameBox").append(frame);
 
-  // LineCheck sends {lc: "ready"} once it has drawn its first screen.
+  // Messages from LineCheck (inside the frame).
+  let appWin = null;                                   // LineCheck's window, to answer it
+  const reply = msg => { try { appWin && appWin.postMessage(msg, "*"); } catch (e) {} };
   window.addEventListener("message", e => {
-    if (!e.data || e.data.lc !== "ready" || ready) return;
-    ready = true;
-    setTimeout(() => splash.classList.add("gone"), Math.max(250, MIN_SPLASH_MS - (Date.now() - started)));
+    const d = e.data;
+    if (!d || typeof d.lc !== "string") return;
+    if (e.source && e.source !== window) appWin = e.source;
+    if (d.lc === "ready" && !ready) {                  // first screen drawn → fade the splash
+      ready = true;
+      setTimeout(() => splash.classList.add("gone"), Math.max(250, MIN_SPLASH_MS - (Date.now() - started)));
+    }
+    if (d.lc === "push-status") Push.status().then(reply);
+    if (d.lc === "push-enable") Push.ask();
+    if (d.lc === "push-disable") Push.off().then(reply);
   });
+
+  /* ---------- Phone alerts (Firebase Cloud Messaging) ---------- */
+  const FB_VERSION = "13.4.0";
+  const Push = {
+    cfg: () => self.LC_FIREBASE || {},
+    configured() { const c = this.cfg(); return !!(c.apiKey && c.projectId && c.messagingSenderId && c.appId && c.vapidKey); },
+    ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+    standalone: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true,
+    supported: "Notification" in window && "serviceWorker" in navigator && "PushManager" in window,
+    device() {
+      const u = navigator.userAgent;
+      const os = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || this.ios ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : "Device";
+      return os + (this.standalone ? " (app)" : " (browser)");
+    },
+    _m: null,
+    async messaging() {
+      if (this._m) return this._m;
+      const app = await import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-app.js`);
+      const msg = await import(`https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-messaging.js`);
+      if (!(await msg.isSupported())) throw new Error("This browser can't receive alerts.");
+      const c = this.cfg();
+      const fb = app.initializeApp({ apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, messagingSenderId: c.messagingSenderId, appId: c.appId });
+      this._m = { api: msg, m: msg.getMessaging(fb) };
+      return this._m;
+    },
+    async token() {
+      const { api, m } = await this.messaging();
+      const reg = await navigator.serviceWorker.ready;
+      return api.getToken(m, { vapidKey: this.cfg().vapidKey, serviceWorkerRegistration: reg });
+    },
+    async status() {
+      const out = { lc: "push-status", launcher: true, configured: this.configured(), supported: this.supported, ios: this.ios, standalone: this.standalone,
+        permission: this.supported ? Notification.permission : "unsupported", device: this.device(), token: "" };
+      if (out.configured && out.supported && out.permission === "granted") {
+        try { out.token = await this.token(); } catch (e) { out.error = e.message; }
+      }
+      return out;
+    },
+    ask() {
+      if (!this.configured()) return reply({ lc: "push-result", ok: false, error: "Phone alerts aren't set up yet." });
+      if (!this.supported) return reply({ lc: "push-result", ok: false, error: this.ios && !this.standalone ? "On iPhone, add LineCheck to your Home Screen first, then open it from there." : "This browser can't receive alerts." });
+      if (Notification.permission === "granted") return this.finish();
+      if (Notification.permission === "denied") return reply({ lc: "push-result", ok: false, error: "Alerts are blocked for LineCheck. Turn them on in your phone's Settings → Notifications." });
+      document.getElementById("pushSheet").classList.add("show");
+    },
+    async finish() {
+      try { reply({ lc: "push-result", ok: true, token: await this.token(), device: this.device() }); }
+      catch (e) { reply({ lc: "push-result", ok: false, error: e.message || String(e) }); }
+    },
+    async off() {
+      let old = "";
+      try { const { api, m } = await this.messaging(); old = await this.token(); await api.deleteToken(m); } catch (e) {}
+      return { lc: "push-result", ok: true, off: true, token: old };
+    },
+  };
+  document.getElementById("pushNo").onclick = () => { document.getElementById("pushSheet").classList.remove("show"); reply({ lc: "push-result", ok: false, error: "" }); };
+  // The tap itself must ask for permission (phones ignore requests that don't come straight from a tap).
+  document.getElementById("pushYes").onclick = () => {
+    document.getElementById("pushSheet").classList.remove("show");
+    Notification.requestPermission().then(p => p === "granted" ? Push.finish()
+      : reply({ lc: "push-result", ok: false, error: p === "denied" ? "Alerts are blocked. You can turn them on later in your phone's Settings." : "" }));
+  };
+  // An alert arrived while LineCheck is open: tell it to refresh the bell.
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.lc === "push-arrived") reply(e.data); });
 
   // Blocked or very slow (e.g. a computer signed into several Google accounts, or no signal): offer a way in.
   setTimeout(() => {
